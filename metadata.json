@@ -1,0 +1,6 @@
+{
+  "name": "KAYONGO GROUP",
+  "description": "Portal institucional e painel administrativo bilingue da KAYONGO GROUP — Criamos Valores. Construímos oportunidades.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
