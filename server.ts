@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs/promises';
+import http from 'http';
 import path from 'path';
 import {
   createRateLimiter,
@@ -30,7 +31,17 @@ import type {
   ServiceItem,
 } from './src/types/cms.ts';
 
-const PORT = Number(process.env.PORT) || 3000;
+function readCliArg(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  const eq = process.argv.find((arg) => arg.startsWith(`${flag}=`));
+  return eq ? eq.slice(flag.length + 1) : undefined;
+}
+
+const PORT = Number(readCliArg('--port') || process.env.PORT) || 3000;
+const HOST = readCliArg('--host') || process.env.HOST || '0.0.0.0';
 const UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 
@@ -1694,14 +1705,38 @@ async function startServer() {
     res.json(exportable);
   });
 
+  const httpServer = http.createServer(app);
+
   // Dev vs Production frontend serving
   if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    const viteReadyPromise = import('vite').then(({ createServer: createViteServer }) =>
+      createViteServer({
+        server: {
+          middlewareMode: true,
+          allowedHosts: true,
+          hmr: true,
+          ws: { server: httpServer },
+          watch: {
+            ignored: ['**/data/**', '**/public/uploads/**'],
+          },
+        },
+        appType: 'spa',
+      })
+    );
+
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await viteReadyPromise;
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
     });
-    app.use(vite.middlewares);
+
+    // Warm up Vite and database in background while port is already listening
+    viteReadyPromise.catch((err) => {
+      console.error('Failed to initialize Vite dev middleware:', err);
+    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -1710,8 +1745,12 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`KAYONGO GROUP server running at http://0.0.0.0:${PORT}`);
+  loadDatabase().catch((err) => {
+    console.error('Failed to pre-load database:', err);
+  });
+
+  httpServer.listen(PORT, HOST, () => {
+    console.log(`KAYONGO GROUP server running at http://${HOST}:${PORT}`);
   });
 }
 
