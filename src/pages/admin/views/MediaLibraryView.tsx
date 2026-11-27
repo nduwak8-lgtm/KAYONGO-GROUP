@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import { api } from '../../../lib/api';
-import { readAndOptimizeImageFile } from '../../../components/admin/MediaPickerModal';
+import { readMediaFile } from '../../../components/admin/MediaPickerModal';
 import { ConfirmDialog } from '../../../components/common/ConfirmDialog';
+import { isVideoAssetUrl } from '../../../utils/media';
 import type { MediaAsset, MediaCategory } from '../../../types/cms';
 
 interface MediaLibraryViewProps {
@@ -14,6 +15,7 @@ interface MediaLibraryViewProps {
 const CATEGORIES: Array<{ value: MediaCategory; label: string }> = [
   { value: 'logos', label: 'Logótipos' },
   { value: 'covers', label: 'Imagens de Capa' },
+  { value: 'ads', label: 'Publicidades' },
   { value: 'services', label: 'Serviços' },
   { value: 'facilities', label: 'Instalações' },
   { value: 'events', label: 'Eventos' },
@@ -41,7 +43,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
     setError(null);
     setUploading(true);
     try {
-      const { dataUrl, mimeType } = await readAndOptimizeImageFile(file);
+      const { dataUrl, mimeType } = await readMediaFile(file, true);
       await api.uploadMedia(token, {
         filename: file.name,
         mimeType,
@@ -79,7 +81,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
       <div>
         <h2 className="font-display text-2xl font-bold text-[#101F38]">Biblioteca Multimédia</h2>
         <p className="text-sm text-slate-600 mt-1">
-          Carregue fotografias reais, logótipos, capas e imagens de serviços (PNG, JPG, JPEG, WEBP, SVG seguro e ICO até 5 MB).
+          Carregue fotografias, logótipos, capas e vídeos promocionais (PNG, JPG, JPEG, WEBP, SVG, ICO até 5 MB; vídeos MP4 e WEBM até 25 MB).
         </p>
       </div>
 
@@ -136,7 +138,7 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
           <input
             ref={fileRef}
             type="file"
-            accept=".png,.jpg,.jpeg,.webp,.svg,.ico"
+            accept=".png,.jpg,.jpeg,.webp,.svg,.ico,.mp4,.webm"
             onChange={handleFileChange}
             disabled={uploading}
             className="hidden"
@@ -173,15 +175,26 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
 
       {/* Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {visible.map((asset) => (
+        {visible.map((asset) => {
+          const isVideo = isVideoAssetUrl(asset.url, asset.mime_type);
+          return (
           <div key={asset.id} className="bg-white border border-slate-200 flex flex-col justify-between">
             <div className="aspect-4/3 bg-[#101F38]/5 overflow-hidden">
-              <img
-                src={asset.url}
-                alt={asset.alt_text.pt || asset.filename}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
+              {isVideo ? (
+                <video
+                  src={asset.url}
+                  controls
+                  preload="metadata"
+                  className="w-full h-full object-cover bg-[#0a1426]"
+                />
+              ) : (
+                <img
+                  src={asset.url}
+                  alt={asset.alt_text.pt || asset.filename}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              )}
             </div>
             <div className="p-4 space-y-2">
               <div className="text-xs font-semibold text-[#101F38] truncate">{asset.filename}</div>
@@ -210,7 +223,8 @@ export const MediaLibraryView: React.FC<MediaLibraryViewProps> = ({
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <ConfirmDialog

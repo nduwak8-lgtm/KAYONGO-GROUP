@@ -25,8 +25,40 @@ export type MediaCategory =
   | 'services'
   | 'facilities'
   | 'events'
+  | 'ads'
   | 'apps'
   | 'general';
+
+export type PromotionKind = 'ad' | 'event';
+export type PromotionMediaType = 'image' | 'video' | 'news';
+export type PromotionPlacement = 'hero' | 'feed' | 'both';
+
+export interface PromotionItem {
+  id: string;
+  slug: string;
+  kind: PromotionKind;
+  media_type: PromotionMediaType;
+  placement: PromotionPlacement;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  description: LocalizedText;
+  image_url: string;
+  video_url: string;
+  linked_news_id: string | null;
+  target_url: string;
+  cta_label: LocalizedText;
+  event_date: string;
+  event_location: string;
+  unit_id: string | null;
+  display_order: number;
+  duration_seconds: number;
+  is_featured: boolean;
+  is_active: boolean;
+  starts_at: string;
+  ends_at: string;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface CompanyProfileData {
   // Identificação empresarial
@@ -296,6 +328,7 @@ export interface PublicPortalPayload {
   services: ServiceItem[];
   pages: CmsPage[];
   news: NewsArticle[];
+  promotions: PromotionItem[];
   applications: AndroidApplication[];
   jobs: JobOpportunity[];
   settings: SiteSettings;
@@ -307,6 +340,7 @@ export interface AdminBootstrapPayload {
   services: ServiceItem[];
   pages: CmsPage[];
   news: NewsArticle[];
+  promotions: PromotionItem[];
   applications: AndroidApplication[];
   media_library: MediaAsset[];
   contact_messages: ContactMessage[];

@@ -28,6 +28,10 @@ import type {
   MediaAsset,
   MediaCategory,
   NewsArticle,
+  PromotionItem,
+  PromotionKind,
+  PromotionMediaType,
+  PromotionPlacement,
   ServiceItem,
 } from './src/types/cms.ts';
 
@@ -43,7 +47,8 @@ function readCliArg(flag: string): string | undefined {
 const PORT = Number(readCliArg('--port') || process.env.PORT) || 3000;
 const HOST = readCliArg('--host') || process.env.HOST || '0.0.0.0';
 const UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB images
+const MAX_VIDEO_UPLOAD_BYTES = 25 * 1024 * 1024; // 25MB videos
 
 function sanitizeSlug(input: string, fallback: string): string {
   const cleaned = input
@@ -174,12 +179,35 @@ function normalizeAppVersions(app: Partial<AndroidApplication>): {
   };
 }
 
-function validateAndDecodeImage(
+function validateAndDecodeMedia(
   base64Data: string,
   mimeType: string
 ): { ext: string; buffer: Buffer } | { error: string } {
   const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
   const buffer = Buffer.from(cleanBase64, 'base64');
+
+  if (mimeType === 'video/mp4') {
+    if (buffer.length === 0 || buffer.length > MAX_VIDEO_UPLOAD_BYTES) {
+      return { error: 'Video file must be between 1 byte and 25 MB.' };
+    }
+    const isMp4 = buffer.length >= 12 && buffer.toString('ascii', 4, 8) === 'ftyp';
+    if (!isMp4) return { error: 'Invalid MP4 signature.' };
+    return { ext: 'mp4', buffer };
+  }
+
+  if (mimeType === 'video/webm') {
+    if (buffer.length === 0 || buffer.length > MAX_VIDEO_UPLOAD_BYTES) {
+      return { error: 'Video file must be between 1 byte and 25 MB.' };
+    }
+    const isWebm =
+      buffer.length >= 4 &&
+      buffer[0] === 0x1a &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0xdf &&
+      buffer[3] === 0xa3;
+    if (!isWebm) return { error: 'Invalid WEBM signature.' };
+    return { ext: 'webm', buffer };
+  }
 
   if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
     return { error: 'File must be between 1 byte and 5 MB.' };
@@ -229,14 +257,16 @@ function validateAndDecodeImage(
     return { ext: 'svg', buffer: Buffer.from(sanitizedSvg, 'utf-8') };
   }
 
-  return { error: 'Unsupported file format. Accepted: PNG, JPG, JPEG, WEBP, SVG, ICO.' };
+  return {
+    error: 'Unsupported file format. Accepted: PNG, JPG, JPEG, WEBP, SVG, ICO, MP4, WEBM.',
+  };
 }
 
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
 
-  app.use(express.json({ limit: '8mb' }));
+  app.use(express.json({ limit: '36mb' }));
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -274,6 +304,8 @@ async function startServer() {
       '/en/services',
       '/pt/noticias',
       '/en/news',
+      '/pt/publicidades-eventos',
+      '/en/events-promotions',
       '/pt/aplicacoes',
       '/en/apps',
       '/pt/carreiras',
@@ -323,6 +355,15 @@ async function startServer() {
       })
       .sort((a, b) => (b.published_at || b.created_at).localeCompare(a.published_at || a.created_at));
 
+    const activePromotions = [...(db.promotions || [])]
+      .filter((p) => {
+        if (!p.is_active) return false;
+        if (p.starts_at && p.starts_at > nowIso) return false;
+        if (p.ends_at && p.ends_at < nowIso) return false;
+        return true;
+      })
+      .sort((a, b) => a.display_order - b.display_order || b.created_at.localeCompare(a.created_at));
+
     const publishedApps = [...db.applications]
       .filter((a) => a.is_published)
       .map((a) => ({
@@ -341,6 +382,7 @@ async function startServer() {
       services: visibleServices,
       pages: publishedPages,
       news: publishedNews,
+      promotions: activePromotions,
       applications: publishedApps,
       jobs: activeJobs,
       settings: db.site_settings,
@@ -655,6 +697,7 @@ async function startServer() {
       services: [...db.services].sort((a, b) => a.display_order - b.display_order),
       pages: [...db.pages].sort((a, b) => a.display_order - b.display_order),
       news: db.news,
+      promotions: [...(db.promotions || [])].sort((a, b) => a.display_order - b.display_order),
       applications: db.applications.map((a) => ({
         ...a,
         hosting_links: sanitizeHostingLinks(a.hosting_links),
@@ -1180,6 +1223,157 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // Promotions & Events Feed CRUD
+  app.post('/api/admin/promotions', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const created = await mutateDatabase((db) => {
+      const b = req.body || {};
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const title = sanitizeLocalized(b.title, 220);
+      const kind: PromotionKind = ['ad', 'event'].includes(b.kind) ? b.kind : 'ad';
+      const media_type: PromotionMediaType = ['image', 'video', 'news'].includes(b.media_type)
+        ? b.media_type
+        : 'image';
+      const placement: PromotionPlacement = ['hero', 'feed', 'both'].includes(b.placement)
+        ? b.placement
+        : 'both';
+      const durationRaw = Number(b.duration_seconds);
+      const duration_seconds =
+        Number.isFinite(durationRaw) && durationRaw >= 3 && durationRaw <= 60 ? Math.round(durationRaw) : 8;
+
+      const promo: PromotionItem = {
+        id,
+        slug: sanitizeSlug(b.slug || title.pt || title.en, `promo-${id.slice(0, 6)}`),
+        kind,
+        media_type,
+        placement,
+        title,
+        subtitle: sanitizeLocalized(b.subtitle, 280),
+        description: sanitizeLocalized(b.description, 4000),
+        image_url: sanitizeUrl(b.image_url),
+        video_url: sanitizeUrl(b.video_url),
+        linked_news_id: sanitizeString(b.linked_news_id, 80) || null,
+        target_url: sanitizeUrl(b.target_url),
+        cta_label: sanitizeLocalized(b.cta_label, 80),
+        event_date: sanitizeString(b.event_date, 40),
+        event_location: sanitizeString(b.event_location, 180),
+        unit_id: sanitizeString(b.unit_id, 80) || null,
+        display_order: Number(b.display_order) || db.promotions.length + 1,
+        duration_seconds,
+        is_featured: Boolean(b.is_featured),
+        is_active: b.is_active !== false,
+        starts_at: sanitizeString(b.starts_at, 40),
+        ends_at: sanitizeString(b.ends_at, 40),
+        created_at: now,
+        updated_at: now,
+      };
+      db.promotions.push(promo);
+      addAuditEntry(
+        db,
+        req.adminUser!,
+        'promotions',
+        id,
+        'create',
+        `Created ${promo.kind} (${promo.media_type}): ${promo.title.pt || promo.title.en}`,
+        null,
+        promo
+      );
+      return promo;
+    });
+    res.status(201).json(created);
+  });
+
+  app.put('/api/admin/promotions/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const id = req.params.id;
+    const updated = await mutateDatabase((db) => {
+      const idx = db.promotions.findIndex((p) => p.id === id);
+      if (idx === -1) return null;
+      const prev = JSON.parse(JSON.stringify(db.promotions[idx])) as PromotionItem;
+      const b = req.body || {};
+      const title = sanitizeLocalized(b.title, 220);
+      const kind: PromotionKind = ['ad', 'event'].includes(b.kind) ? b.kind : prev.kind;
+      const media_type: PromotionMediaType = ['image', 'video', 'news'].includes(b.media_type)
+        ? b.media_type
+        : prev.media_type;
+      const placement: PromotionPlacement = ['hero', 'feed', 'both'].includes(b.placement)
+        ? b.placement
+        : prev.placement;
+      const durationRaw = Number(b.duration_seconds);
+      const duration_seconds =
+        Number.isFinite(durationRaw) && durationRaw >= 3 && durationRaw <= 60
+          ? Math.round(durationRaw)
+          : prev.duration_seconds || 8;
+
+      const next: PromotionItem = {
+        ...prev,
+        slug: sanitizeSlug(b.slug || prev.slug, prev.slug),
+        kind,
+        media_type,
+        placement,
+        title,
+        subtitle: sanitizeLocalized(b.subtitle, 280),
+        description: sanitizeLocalized(b.description, 4000),
+        image_url: sanitizeUrl(b.image_url),
+        video_url: sanitizeUrl(b.video_url),
+        linked_news_id: sanitizeString(b.linked_news_id, 80) || null,
+        target_url: sanitizeUrl(b.target_url),
+        cta_label: sanitizeLocalized(b.cta_label, 80),
+        event_date: sanitizeString(b.event_date, 40),
+        event_location: sanitizeString(b.event_location, 180),
+        unit_id: sanitizeString(b.unit_id, 80) || null,
+        display_order: Number(b.display_order) || prev.display_order,
+        duration_seconds,
+        is_featured: typeof b.is_featured === 'boolean' ? b.is_featured : prev.is_featured,
+        is_active: typeof b.is_active === 'boolean' ? b.is_active : prev.is_active,
+        starts_at: sanitizeString(b.starts_at, 40),
+        ends_at: sanitizeString(b.ends_at, 40),
+        updated_at: new Date().toISOString(),
+      };
+      db.promotions[idx] = next;
+      addAuditEntry(
+        db,
+        req.adminUser!,
+        'promotions',
+        id,
+        'update',
+        `Updated ${next.kind} (${next.media_type}): ${next.title.pt || next.title.en}`,
+        prev,
+        next
+      );
+      return next;
+    });
+    if (!updated) {
+      res.status(404).json({ error: 'Promotion not found' });
+      return;
+    }
+    res.json(updated);
+  });
+
+  app.delete('/api/admin/promotions/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const id = req.params.id;
+    const removed = await mutateDatabase((db) => {
+      const idx = db.promotions.findIndex((p) => p.id === id);
+      if (idx === -1) return null;
+      const [deleted] = db.promotions.splice(idx, 1);
+      addAuditEntry(
+        db,
+        req.adminUser!,
+        'promotions',
+        id,
+        'delete',
+        `Deleted ${deleted.kind}: ${deleted.title.pt || deleted.title.en}`,
+        deleted,
+        null
+      );
+      return deleted;
+    });
+    if (!removed) {
+      res.status(404).json({ error: 'Promotion not found' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
   // Digital & Android Applications Center CRUD
   app.post('/api/admin/applications', requireAuth, async (req: AuthenticatedRequest, res) => {
     const created = await mutateDatabase((db) => {
@@ -1276,6 +1470,7 @@ async function startServer() {
       'services',
       'facilities',
       'events',
+      'ads',
       'apps',
       'general',
     ].includes(req.body?.category)
@@ -1284,11 +1479,11 @@ async function startServer() {
     const alt_text = sanitizeLocalized(req.body?.alt_text, 250);
 
     if (!base64Data) {
-      res.status(400).json({ error: 'Image payload is required.' });
+      res.status(400).json({ error: 'Media payload is required.' });
       return;
     }
 
-    const decoded = validateAndDecodeImage(base64Data, mimeType);
+    const decoded = validateAndDecodeMedia(base64Data, mimeType);
     if ('error' in decoded) {
       res.status(400).json({ error: decoded.error });
       return;
@@ -1644,6 +1839,10 @@ async function startServer() {
         const idx = db.news.findIndex((n) => n.id === entry.entity_id);
         if (idx !== -1) db.news[idx] = snap as unknown as NewsArticle;
         else db.news.push(snap as unknown as NewsArticle);
+      } else if (entry.entity_type === 'promotions') {
+        const idx = db.promotions.findIndex((p) => p.id === entry.entity_id);
+        if (idx !== -1) db.promotions[idx] = snap as unknown as PromotionItem;
+        else db.promotions.push(snap as unknown as PromotionItem);
       } else if (entry.entity_type === 'applications') {
         const idx = db.applications.findIndex((a) => a.id === entry.entity_id);
         if (idx !== -1) db.applications[idx] = snap as unknown as AndroidApplication;

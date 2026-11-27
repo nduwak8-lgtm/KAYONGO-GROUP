@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Upload, X } from 'lucide-react';
 import { api } from '../../lib/api';
+import { isVideoAssetUrl } from '../../utils/media';
 import type { MediaAsset, MediaCategory } from '../../types/cms';
 
 interface MediaPickerModalProps {
@@ -8,12 +9,13 @@ interface MediaPickerModalProps {
   token: string;
   assets: MediaAsset[];
   defaultCategory?: MediaCategory;
+  acceptVideos?: boolean;
   onSelect: (url: string) => void;
   onAssetUploaded: (asset: MediaAsset) => void;
   onClose: () => void;
 }
 
-const ALLOWED_MIME = new Set([
+const ALLOWED_IMAGE_MIME = new Set([
   'image/png',
   'image/jpeg',
   'image/jpg',
@@ -23,13 +25,38 @@ const ALLOWED_MIME = new Set([
   'image/vnd.microsoft.icon',
 ]);
 
-export async function readAndOptimizeImageFile(file: File): Promise<{
+const ALLOWED_VIDEO_MIME = new Set(['video/mp4', 'video/webm']);
+
+export async function readMediaFile(
+  file: File,
+  allowVideo = false
+): Promise<{
   dataUrl: string;
   mimeType: string;
 }> {
   const mime = file.type.toLowerCase();
-  if (!ALLOWED_MIME.has(mime)) {
-    throw new Error('Formato não suportado. Utilize PNG, JPG, JPEG, WEBP, SVG ou ICO.');
+  const isVideo = ALLOWED_VIDEO_MIME.has(mime);
+  const isImage = ALLOWED_IMAGE_MIME.has(mime);
+
+  if (isVideo && allowVideo) {
+    if (file.size > 25 * 1024 * 1024) {
+      throw new Error('O vídeo excede o limite máximo de 25 MB.');
+    }
+    const rawDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Falha ao ler vídeo.'));
+      reader.readAsDataURL(file);
+    });
+    return { dataUrl: rawDataUrl, mimeType: mime };
+  }
+
+  if (!isImage) {
+    throw new Error(
+      allowVideo
+        ? 'Formato não suportado. Utilize PNG, JPG, JPEG, WEBP, SVG, ICO, MP4 ou WEBM.'
+        : 'Formato não suportado. Utilize PNG, JPG, JPEG, WEBP, SVG ou ICO.'
+    );
   }
   if (file.size > 5 * 1024 * 1024) {
     throw new Error('O ficheiro excede o limite máximo de 5 MB.');
@@ -69,11 +96,19 @@ export async function readAndOptimizeImageFile(file: File): Promise<{
   return { dataUrl: rawDataUrl, mimeType: mime };
 }
 
+export async function readAndOptimizeImageFile(file: File): Promise<{
+  dataUrl: string;
+  mimeType: string;
+}> {
+  return readMediaFile(file, false);
+}
+
 export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
   open,
   token,
   assets,
   defaultCategory = 'general',
+  acceptVideos = false,
   onSelect,
   onAssetUploaded,
   onClose,
@@ -85,9 +120,10 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
 
   if (!open) return null;
 
-  const filtered = assets.filter((a) =>
-    categoryFilter === 'all' ? true : a.category === categoryFilter
-  );
+  const filtered = assets.filter((a) => {
+    if (!acceptVideos && isVideoAssetUrl(a.url, a.mime_type)) return false;
+    return categoryFilter === 'all' ? true : a.category === categoryFilter;
+  });
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -95,7 +131,7 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
     setError(null);
     setUploading(true);
     try {
-      const { dataUrl, mimeType } = await readAndOptimizeImageFile(file);
+      const { dataUrl, mimeType } = await readMediaFile(file, acceptVideos);
       const uploaded = await api.uploadMedia(token, {
         filename: file.name,
         mimeType,
@@ -144,6 +180,7 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
             <option value="all">Todas as categorias</option>
             <option value="logos">Logótipos</option>
             <option value="covers">Capas</option>
+            <option value="ads">Publicidades</option>
             <option value="services">Serviços</option>
             <option value="facilities">Instalações</option>
             <option value="events">Eventos</option>
@@ -153,11 +190,21 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
 
           <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#101F38] text-white hover:bg-[#172B49] cursor-pointer">
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{uploading ? 'A carregar...' : 'Carregar Nova Imagem'}</span>
+            <span>
+              {uploading
+                ? 'A carregar...'
+                : acceptVideos
+                  ? 'Carregar Imagem ou Vídeo'
+                  : 'Carregar Nova Imagem'}
+            </span>
             <input
               ref={fileRef}
               type="file"
-              accept=".png,.jpg,.jpeg,.webp,.svg,.ico"
+              accept={
+                acceptVideos
+                  ? '.png,.jpg,.jpeg,.webp,.svg,.ico,.mp4,.webm'
+                  : '.png,.jpg,.jpeg,.webp,.svg,.ico'
+              }
               onChange={handleUpload}
               disabled={uploading}
               className="hidden"
@@ -172,30 +219,45 @@ export const MediaPickerModal: React.FC<MediaPickerModalProps> = ({
         )}
 
         <div className="p-6 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-          {filtered.map((asset) => (
-            <button
-              key={asset.id}
-              type="button"
-              onClick={() => {
-                onSelect(asset.url);
-                onClose();
-              }}
-              className="group text-left border border-slate-200 hover:border-[#101F38] transition-colors overflow-hidden cursor-pointer"
-            >
-              <div className="aspect-4/3 bg-[#101F38]/5 overflow-hidden flex items-center justify-center">
-                <img
-                  src={asset.url}
-                  alt={asset.alt_text.pt || asset.filename}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="p-2.5 text-xs">
-                <div className="font-medium text-[#101F38] truncate">{asset.filename}</div>
-                <div className="text-[11px] text-slate-500 capitalize">{asset.category}</div>
-              </div>
-            </button>
-          ))}
+          {filtered.map((asset) => {
+            const isVideo = isVideoAssetUrl(asset.url, asset.mime_type);
+            return (
+              <button
+                key={asset.id}
+                type="button"
+                onClick={() => {
+                  onSelect(asset.url);
+                  onClose();
+                }}
+                className="group text-left border border-slate-200 hover:border-[#101F38] transition-colors overflow-hidden cursor-pointer"
+              >
+                <div className="aspect-4/3 bg-[#101F38]/5 overflow-hidden flex items-center justify-center">
+                  {isVideo ? (
+                    <video
+                      src={asset.url}
+                      muted
+                      preload="metadata"
+                      className="w-full h-full object-cover bg-[#0a1426]"
+                    />
+                  ) : (
+                    <img
+                      src={asset.url}
+                      alt={asset.alt_text.pt || asset.filename}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                </div>
+                <div className="p-2.5 text-xs">
+                  <div className="font-medium text-[#101F38] truncate">{asset.filename}</div>
+                  <div className="text-[11px] text-slate-500 capitalize">
+                    {asset.category}
+                    {isVideo ? ' · Vídeo' : ''}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

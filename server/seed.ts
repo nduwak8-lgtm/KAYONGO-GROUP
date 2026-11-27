@@ -8,6 +8,7 @@ import type {
   JobOpportunity,
   MediaAsset,
   NewsArticle,
+  PromotionItem,
   ServiceItem,
   SiteSettings,
 } from '../src/types/cms.ts';
@@ -18,6 +19,7 @@ export interface DatabaseSchema {
   services: ServiceItem[];
   pages: CmsPage[];
   news: NewsArticle[];
+  promotions: PromotionItem[];
   applications: AndroidApplication[];
   media_library: MediaAsset[];
   contact_messages: ContactMessage[];
@@ -1053,6 +1055,122 @@ export function createInitialDatabase(): DatabaseSchema {
         published_at: now,
         scheduled_for: '',
         author_name: 'KAYONGO GROUP',
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    promotions: [
+      {
+        id: 'promo-institutional-group',
+        slug: 'kayongo-group-estrutura-multissetorial',
+        kind: 'ad',
+        media_type: 'image',
+        placement: 'both',
+        title: {
+          pt: 'KAYONGO GROUP — Estrutura Multissetorial em Angola',
+          en: 'KAYONGO GROUP — Multi-Sector Structure in Angola',
+        },
+        subtitle: {
+          pt: 'Comércio · Produção · Logística · Soluções Digitais',
+          en: 'Commerce · Production · Logistics · Digital Solutions',
+        },
+        description: {
+          pt: 'Projecto empresarial diversificado orientado para a criação de valor sustentável, organização administrativa rigorosa e desenvolvimento progressivo em sectores estratégicos.',
+          en: 'Diversified business project focused on sustainable value creation, disciplined administration, and progressive growth across strategic sectors.',
+        },
+        image_url: HERO_IMAGE,
+        video_url: '',
+        linked_news_id: null,
+        target_url: '/pt/empresas',
+        cta_label: {
+          pt: 'Explorar Unidades',
+          en: 'Explore Units',
+        },
+        event_date: '',
+        event_location: '',
+        unit_id: null,
+        display_order: 1,
+        duration_seconds: 8,
+        is_featured: true,
+        is_active: true,
+        starts_at: '',
+        ends_at: '',
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'promo-news-portal',
+        slug: 'destaque-portal-institucional-kayongo',
+        kind: 'ad',
+        media_type: 'news',
+        placement: 'both',
+        title: {
+          pt: 'Estruturação do Portal Institucional da KAYONGO GROUP',
+          en: 'Structuring of the KAYONGO GROUP Institutional Portal',
+        },
+        subtitle: {
+          pt: 'Notícia Institucional · Transparência e Comunicação Bilingue',
+          en: 'Institutional News · Transparency & Bilingual Communication',
+        },
+        description: {
+          pt: 'Acompanhe a evolução das unidades de negócio, comunicados oficiais e lançamentos de plataformas digitais através do portal oficial.',
+          en: 'Follow the progress of business units, official announcements, and digital platform launches through the official portal.',
+        },
+        image_url: INTERIOR_IMAGE,
+        video_url: '',
+        linked_news_id: 'news-portal-launch',
+        target_url: '/pt/noticias/estruturacao-portal-institucional-kayongo-group',
+        cta_label: {
+          pt: 'Ler notícia completa',
+          en: 'Read full news',
+        },
+        event_date: '',
+        event_location: '',
+        unit_id: null,
+        display_order: 2,
+        duration_seconds: 8,
+        is_featured: true,
+        is_active: true,
+        starts_at: '',
+        ends_at: '',
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'promo-event-structuring',
+        slug: 'ciclo-estruturacao-unidades-negocio',
+        kind: 'event',
+        media_type: 'image',
+        placement: 'both',
+        title: {
+          pt: 'Programa de Estruturação das Unidades de Negócio',
+          en: 'Business Units Structuring Program',
+        },
+        subtitle: {
+          pt: 'Evento Corporativo · Alinhamento Estratégico e Parcerias',
+          en: 'Corporate Event · Strategic Alignment & Partnerships',
+        },
+        description: {
+          pt: 'Apresentação da visão multissetorial do grupo e recepção de propostas de parceria comercial, técnica e institucional.',
+          en: 'Presentation of the group’s multi-sector vision and reception of commercial, technical, and institutional partnership proposals.',
+        },
+        image_url: '/src/assets/images/unit_kayongo_digital_1795691678586.jpg',
+        video_url: '',
+        linked_news_id: null,
+        target_url: '/pt/contactos',
+        cta_label: {
+          pt: 'Contactar Equipa',
+          en: 'Contact Team',
+        },
+        event_date: now.slice(0, 10),
+        event_location: 'Angola',
+        unit_id: null,
+        display_order: 3,
+        duration_seconds: 8,
+        is_featured: false,
+        is_active: true,
+        starts_at: '',
+        ends_at: '',
         created_at: now,
         updated_at: now,
       },

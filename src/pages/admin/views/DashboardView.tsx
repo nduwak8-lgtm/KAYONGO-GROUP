@@ -10,6 +10,7 @@ export type AdminTabKey =
   | 'units'
   | 'services'
   | 'news'
+  | 'promotions'
   | 'apps'
   | 'pages'
   | 'careers'
@@ -33,6 +34,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ data, onNavigateTa
     { label: 'Unidades de Negócio', value: data.business_units.length, note: `${operationalUnits} em funcionamento`, tab: 'units' },
     { label: 'Serviços', value: data.services.length, note: `${data.services.filter((s) => s.is_visible).length} visíveis`, tab: 'services' },
     { label: 'Notícias', value: data.news.length, note: `${publishedNewsCount} publicadas`, tab: 'news' },
+    {
+      label: 'Publicidades & Eventos',
+      value: (data.promotions || []).length,
+      note: `${(data.promotions || []).filter((p) => p.is_active).length} activos`,
+      tab: 'promotions',
+    },
     { label: 'Aplicações Android', value: data.applications.length, note: 'Centro de APK', tab: 'apps' },
     { label: 'Mensagens Recebidas', value: data.contact_messages.length, note: `${unreadMessages} por ler`, tab: 'messages' },
   ];
@@ -170,6 +177,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ data, onNavigateTa
               ['media', 'Carregar Logótipo / Fotos'],
               ['units', 'Gerir Unidades Empresariais'],
               ['services', 'Gerir Serviços'],
+              ['promotions', 'Publicar Publicidade / Evento'],
               ['news', 'Publicar Notícia'],
               ['apps', 'Publicar APK Android'],
             ] as Array<[AdminTabKey, string]>

@@ -1,15 +1,77 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Download, ExternalLink, Mail, MapPin, MessageSquare } from 'lucide-react';
+import {
+  ArrowRight,
+  Calendar,
+  Download,
+  ExternalLink,
+  Mail,
+  MapPin,
+  MessageSquare,
+} from 'lucide-react';
 import { usePortal } from '../../context/PortalContext';
 import { STATUS_LABELS, UI_COPY } from '../../i18n/translations';
-import { formatDisplayDate, getLocalizedPaths, getWhatsAppHref } from '../../utils/routes';
+import {
+  formatDisplayDate,
+  getLocalizedPaths,
+  getWhatsAppHref,
+  switchPathLanguage,
+} from '../../utils/routes';
 import { BrandImage } from '../../components/common/BrandImage';
+import { HeroShowcase } from '../../components/public/HeroShowcase';
+import { PromotionMedia } from '../../components/public/PromotionMedia';
+
+type HomeFeedFilter = 'all' | 'ad' | 'event' | 'video' | 'news';
 
 export const HomePage: React.FC = () => {
   const { data, loading, lang } = usePortal();
   const copy = UI_COPY[lang];
   const paths = getLocalizedPaths(lang);
+  const [feedFilter, setFeedFilter] = useState<HomeFeedFilter>('all');
+
+  const feedItems = useMemo(() => {
+    if (!data) return [];
+    const newsMap = new Map(data.news.map((n) => [n.id, n]));
+    return (data.promotions || [])
+      .filter((p) => p.is_active && (p.placement === 'feed' || p.placement === 'both'))
+      .map((p) => {
+        const linked = p.linked_news_id ? newsMap.get(p.linked_news_id) : undefined;
+        const rawHref =
+          p.target_url || (linked ? `/${lang}/${lang === 'en' ? 'news' : 'noticias'}/${linked.slug}` : '');
+        const trimmed = (rawHref || '').trim();
+        const isInternalLang =
+          trimmed.startsWith('/pt/') ||
+          trimmed.startsWith('/en/') ||
+          trimmed === '/pt' ||
+          trimmed === '/en';
+        const href = isInternalLang ? switchPathLanguage(trimmed, lang) : trimmed;
+        const isExternal = Boolean(href) && !href.startsWith('/');
+        return {
+          ...p,
+          resolvedTitle:
+            p.title[lang] || p.title.pt || (linked ? linked.title[lang] || linked.title.pt : ''),
+          resolvedDescription:
+            p.description[lang] ||
+            p.description.pt ||
+            p.subtitle[lang] ||
+            p.subtitle.pt ||
+            (linked ? linked.summary[lang] || linked.summary.pt : ''),
+          resolvedImage: p.image_url || linked?.cover_image_url || '',
+          resolvedHref: href,
+          isExternal,
+        };
+      });
+  }, [data, lang]);
+
+  const visibleFeedItems = useMemo(() => {
+    const base =
+      feedFilter === 'all'
+        ? feedItems
+        : feedFilter === 'ad' || feedFilter === 'event'
+          ? feedItems.filter((i) => i.kind === feedFilter)
+          : feedItems.filter((i) => i.media_type === feedFilter);
+    return base.slice(0, 6);
+  }, [feedItems, feedFilter]);
 
   if (loading || !data) {
     return (
@@ -24,7 +86,7 @@ export const HomePage: React.FC = () => {
     );
   }
 
-  const { profile, business_units, services, news, applications } = data;
+  const { profile, business_units, services, news, promotions = [], applications } = data;
   const brandName = profile.trade_name || 'KAYONGO GROUP';
   const slogan = profile.slogan[lang] || profile.slogan.pt;
   const heroMessage = profile.hero_message[lang] || profile.hero_message.pt;
@@ -45,6 +107,14 @@ export const HomePage: React.FC = () => {
       profile.province
   );
 
+  const feedFilterButtons: Array<{ key: HomeFeedFilter; label: string }> = [
+    { key: 'all', label: copy.promotions.filters.all },
+    { key: 'ad', label: copy.promotions.filters.ad },
+    { key: 'event', label: copy.promotions.filters.event },
+    { key: 'video', label: copy.promotions.filters.video },
+    { key: 'news', label: copy.promotions.filters.news },
+  ];
+
   return (
     <div>
       {/* Hero Section */}
@@ -62,54 +132,62 @@ export const HomePage: React.FC = () => {
           aria-hidden="true"
         />
 
-        <div className="relative max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 lg:py-28">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-8 space-y-6">
+        <div className="relative max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="lg:col-span-5 space-y-5">
+              <div className="inline-block bg-[#0a1426]/70 border border-white/15 px-4 py-3">
+                <img
+                  src={logoMain}
+                  alt={brandName}
+                  referrerPolicy="no-referrer"
+                  className="h-16 sm:h-20 w-auto object-contain"
+                />
+              </div>
+
               {slogan && (
-                <p className="text-xs sm:text-sm font-medium tracking-[0.18em] text-[#D7B56D]">
+                <p className="text-xs sm:text-sm font-medium tracking-[0.16em] text-[#D7B56D]">
                   {slogan}
                 </p>
               )}
 
               <h1
                 className="font-display font-bold tracking-tight text-white leading-[1.08]"
-                style={{ fontSize: 'clamp(2.25rem, 4.2vw, 3.75rem)' }}
+                style={{ fontSize: 'clamp(2.1rem, 3.8vw, 3.35rem)' }}
               >
                 {brandName}
               </h1>
 
               {heroMessage && (
-                <p className="text-base sm:text-lg text-white/85 leading-relaxed max-w-2xl">
+                <p className="text-sm sm:text-base text-white/85 leading-relaxed max-w-xl">
                   {heroMessage}
                 </p>
               )}
 
-              <div className="pt-2 flex flex-wrap items-center gap-4">
+              <div className="pt-2 flex flex-wrap items-center gap-3">
                 <Link
                   to={paths.companies}
-                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold bg-[#D7B56D] text-[#101F38] hover:bg-[#be9b52] transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold bg-[#D7B56D] text-[#101F38] hover:bg-[#be9b52] transition-colors"
                 >
                   <span>{copy.home.exploreUnits}</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
                 <Link
                   to={paths.about}
-                  className="inline-flex items-center px-6 py-3 text-sm font-medium text-white border border-white/25 hover:border-[#D7B56D] hover:text-[#D7B56D] transition-colors"
+                  className="inline-flex items-center px-5 py-3 text-sm font-medium text-white border border-white/25 hover:border-[#D7B56D] hover:text-[#D7B56D] transition-colors"
                 >
                   {copy.home.learnMore}
                 </Link>
               </div>
             </div>
 
-            <div className="lg:col-span-4 flex justify-start lg:justify-end">
-              <div className="bg-[#0a1426]/85 border border-white/15 p-6 max-w-xs w-full">
-                <img
-                  src={logoMain}
-                  alt={brandName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-auto object-contain"
-                />
-              </div>
+            <div className="lg:col-span-7">
+              <HeroShowcase
+                promotions={promotions}
+                news={news}
+                lang={lang}
+                brandName={brandName}
+                fallbackCover={heroCover}
+              />
             </div>
           </div>
 
@@ -206,8 +284,148 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Our Companies (Business Units) */}
+      {/* Promotions & Events Feed */}
       <section className="py-16 sm:py-20 bg-[#F5F6F8] border-b border-slate-200">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="max-w-2xl">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#101F38] tracking-tight">
+                {copy.home.feedTitle}
+              </h2>
+              <p className="mt-2 text-slate-600 leading-relaxed">{copy.home.feedSubtitle}</p>
+            </div>
+            <Link
+              to={paths.promotions}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#101F38] hover:text-[#be9b52] transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>{copy.home.viewAllFeed}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap gap-2 mb-8" role="group" aria-label={copy.home.feedTitle}>
+            {feedFilterButtons.map((btn) => {
+              const active = feedFilter === btn.key;
+              return (
+                <button
+                  key={btn.key}
+                  type="button"
+                  onClick={() => setFeedFilter(btn.key)}
+                  aria-pressed={active}
+                  className={`px-4 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#101F38] text-white border-[#101F38]'
+                      : 'bg-white text-[#101F38] border-slate-200 hover:border-[#101F38]'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {visibleFeedItems.length === 0 ? (
+            <div className="bg-white border border-slate-200 p-8 text-sm text-slate-500">
+              {copy.promotions.empty}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {visibleFeedItems.map((item) => {
+                const ctaLabel =
+                  item.cta_label[lang] ||
+                  item.cta_label.pt ||
+                  (item.media_type === 'news'
+                    ? copy.promotions.readArticle
+                    : copy.promotions.openLink);
+
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-white border border-slate-200 flex flex-col justify-between overflow-hidden"
+                  >
+                    <div>
+                      <div className="aspect-16/9 border-b border-slate-100 overflow-hidden bg-[#101F38]/5">
+                        <PromotionMedia
+                          mediaType={item.media_type}
+                          videoUrl={item.video_url}
+                          imageUrl={item.resolvedImage}
+                          alt={item.resolvedTitle}
+                          mode="card"
+                          fallbackLabel={brandName}
+                        />
+                      </div>
+
+                      <div className="p-6 space-y-2.5">
+                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2">
+                          <span className="font-semibold text-[#be9b52]">
+                            {copy.promotions.kindLabel[item.kind]}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{copy.promotions.mediaLabel[item.media_type]}</span>
+                        </div>
+
+                        <h3 className="font-display text-lg font-bold text-[#101F38] leading-snug">
+                          {item.resolvedTitle}
+                        </h3>
+
+                        {item.resolvedDescription && (
+                          <p className="text-sm text-slate-600 leading-relaxed line-clamp-3">
+                            {item.resolvedDescription}
+                          </p>
+                        )}
+
+                        {(item.event_date || item.event_location) && (
+                          <div className="pt-1 flex flex-wrap gap-4 text-xs text-slate-500 tabular-nums">
+                            {item.event_date && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Calendar className="w-3.5 h-3.5 text-[#be9b52]" aria-hidden="true" />
+                                <span>{formatDisplayDate(item.event_date, lang)}</span>
+                              </span>
+                            )}
+                            {item.event_location && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-[#be9b52]" aria-hidden="true" />
+                                <span>{item.event_location}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {item.resolvedHref && (
+                      <div className="px-6 py-4 border-t border-slate-100">
+                        {item.isExternal ? (
+                          <a
+                            href={item.resolvedHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101F38] hover:text-[#be9b52] transition-colors"
+                          >
+                            <span>{ctaLabel}</span>
+                            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <Link
+                            to={item.resolvedHref}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101F38] hover:text-[#be9b52] transition-colors"
+                          >
+                            <span>{ctaLabel}</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Our Companies (Business Units) */}
+      <section className="py-16 sm:py-20 bg-white border-b border-slate-200">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div className="max-w-2xl">
@@ -232,7 +450,7 @@ export const HomePage: React.FC = () => {
                 <Link
                   key={unit.id}
                   to={`${paths.companies}/${unit.slug}`}
-                  className="group bg-white border border-slate-200 hover:border-[#101F38] transition-colors flex flex-col justify-between overflow-hidden"
+                  className="group bg-[#F5F6F8] border border-slate-200 hover:border-[#101F38] transition-colors flex flex-col justify-between overflow-hidden"
                 >
                   <div>
                     <div className="aspect-16/9 border-b border-slate-100 overflow-hidden">
@@ -280,7 +498,7 @@ export const HomePage: React.FC = () => {
 
       {/* Services Highlights */}
       {services.length > 0 && (
-        <section className="py-16 sm:py-20 bg-white border-b border-slate-200">
+        <section className="py-16 sm:py-20 bg-[#F5F6F8] border-b border-slate-200">
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
               <div className="max-w-2xl">
@@ -300,7 +518,7 @@ export const HomePage: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {services.slice(0, 6).map((srv) => (
-                <div key={srv.id} className="border border-slate-200 p-6 flex flex-col justify-between">
+                <div key={srv.id} className="bg-white border border-slate-200 p-6 flex flex-col justify-between">
                   <div>
                     <div className="text-xs text-slate-500">
                       <span>{srv.category[lang] || srv.category.pt}</span>
@@ -327,7 +545,7 @@ export const HomePage: React.FC = () => {
       )}
 
       {/* Recent News & Digital Applications Split */}
-      <section className="py-16 sm:py-20 bg-[#F5F6F8] border-b border-slate-200">
+      <section className="py-16 sm:py-20 bg-white border-b border-slate-200">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12">
           {/* News Column */}
           <div className="lg:col-span-7">
@@ -344,7 +562,7 @@ export const HomePage: React.FC = () => {
             </div>
 
             {visibleNews.length === 0 ? (
-              <div className="bg-white border border-slate-200 p-8 text-sm text-slate-500">
+              <div className="bg-[#F5F6F8] border border-slate-200 p-8 text-sm text-slate-500">
                 {copy.news.empty}
               </div>
             ) : (
@@ -353,7 +571,7 @@ export const HomePage: React.FC = () => {
                   <Link
                     key={item.id}
                     to={`${paths.news}/${item.slug}`}
-                    className="group bg-white border border-slate-200 hover:border-[#101F38] transition-colors grid grid-cols-1 sm:grid-cols-12 overflow-hidden"
+                    className="group bg-[#F5F6F8] border border-slate-200 hover:border-[#101F38] transition-colors grid grid-cols-1 sm:grid-cols-12 overflow-hidden"
                   >
                     <div className="sm:col-span-4 h-44 sm:h-auto">
                       <BrandImage
@@ -496,9 +714,9 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* Institutional Contact Callout */}
-      <section className="py-16 bg-white">
+      <section className="py-16 bg-[#F5F6F8]">
         <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="border border-slate-200 bg-[#F5F6F8] p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+          <div className="border border-slate-200 bg-white p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="max-w-2xl space-y-3">
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#101F38]">
                 {copy.home.contactBandTitle}

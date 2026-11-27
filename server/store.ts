@@ -232,6 +232,7 @@ export async function loadDatabase(): Promise<DatabaseSchema> {
       ...parsed,
       business_units: [...existingUnits, ...missingDefaultUnits],
       services: [...existingServices, ...missingDefaultServices],
+      promotions: Array.isArray(parsed.promotions) ? parsed.promotions : defaults.promotions,
       applications: normalizedApps,
       media_library: [...existingMedia, ...missingDefaultMedia],
       company_profile: {

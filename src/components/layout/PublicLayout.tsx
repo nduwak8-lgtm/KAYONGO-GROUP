@@ -49,6 +49,7 @@ export const PublicLayout: React.FC<{ routeLang: Language }> = ({ routeLang }) =
     { label: copy.nav.companies, to: paths.companies },
     { label: copy.nav.services, to: paths.services },
     { label: copy.nav.news, to: paths.news },
+    { label: copy.nav.events, to: paths.promotions },
     { label: copy.nav.apps, to: paths.apps },
     { label: copy.nav.careers, to: paths.careers },
   ];
@@ -113,7 +114,7 @@ export const PublicLayout: React.FC<{ routeLang: Language }> = ({ routeLang }) =
           </Link>
 
           {/* Zone 2: Concise single-line navigation links */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-white/80" aria-label="Main navigation">
+          <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-white/80" aria-label="Main navigation">
             {navItems.map((item) => {
               const isActive =
                 item.to === paths.home

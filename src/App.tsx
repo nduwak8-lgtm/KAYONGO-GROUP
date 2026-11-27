@@ -10,6 +10,7 @@ import { CompanyDetailPage } from './pages/public/CompanyDetailPage';
 import { ServicesPage } from './pages/public/ServicesPage';
 import { NewsPage } from './pages/public/NewsPage';
 import { NewsDetailPage } from './pages/public/NewsDetailPage';
+import { PromotionsFeedPage } from './pages/public/PromotionsFeedPage';
 import { AppsPage } from './pages/public/AppsPage';
 import { ContactPage } from './pages/public/ContactPage';
 import { CareersPage } from './pages/public/CareersPage';
@@ -40,6 +41,7 @@ export default function App() {
               <Route path="servicos" element={<ServicesPage />} />
               <Route path="noticias" element={<NewsPage />} />
               <Route path="noticias/:slug" element={<NewsDetailPage />} />
+              <Route path="publicidades-eventos" element={<PromotionsFeedPage />} />
               <Route path="aplicacoes" element={<AppsPage />} />
               <Route path="carreiras" element={<CareersPage />} />
               <Route path="contactos" element={<ContactPage />} />
@@ -56,6 +58,7 @@ export default function App() {
               <Route path="services" element={<ServicesPage />} />
               <Route path="news" element={<NewsPage />} />
               <Route path="news/:slug" element={<NewsDetailPage />} />
+              <Route path="events-promotions" element={<PromotionsFeedPage />} />
               <Route path="apps" element={<AppsPage />} />
               <Route path="careers" element={<CareersPage />} />
               <Route path="contact" element={<ContactPage />} />

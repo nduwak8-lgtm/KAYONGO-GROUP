@@ -12,6 +12,7 @@ import type {
   MediaAsset,
   MediaCategory,
   NewsArticle,
+  PromotionItem,
   PublicPortalPayload,
   ServiceItem,
   SiteSettings,
@@ -182,6 +183,18 @@ export const api = {
 
   deleteNews(token: string, id: string): Promise<{ ok: boolean }> {
     return requestJson(`/api/admin/news/${id}`, { method: 'DELETE' }, token);
+  },
+
+  createPromotion(token: string, promo: Partial<PromotionItem>): Promise<PromotionItem> {
+    return requestJson('/api/admin/promotions', { method: 'POST', body: JSON.stringify(promo) }, token);
+  },
+
+  updatePromotion(token: string, id: string, promo: Partial<PromotionItem>): Promise<PromotionItem> {
+    return requestJson(`/api/admin/promotions/${id}`, { method: 'PUT', body: JSON.stringify(promo) }, token);
+  },
+
+  deletePromotion(token: string, id: string): Promise<{ ok: boolean }> {
+    return requestJson(`/api/admin/promotions/${id}`, { method: 'DELETE' }, token);
   },
 
   createApp(token: string, app: Partial<AndroidApplication>): Promise<AndroidApplication> {

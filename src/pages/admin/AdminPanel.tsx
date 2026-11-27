@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Megaphone,
   Menu,
   Newspaper,
   Settings,
@@ -30,6 +31,7 @@ import { MediaLibraryView } from './views/MediaLibraryView';
 import { UnitsView } from './views/UnitsView';
 import { ServicesView } from './views/ServicesView';
 import { NewsView } from './views/NewsView';
+import { PromotionsView } from './views/PromotionsView';
 import { AppsView } from './views/AppsView';
 import { PagesView } from './views/PagesView';
 import { CareersAdminView, MessagesInboxView } from './views/OperationsView';
@@ -96,6 +98,7 @@ export const AdminPanel: React.FC = () => {
       items: [
         { key: 'units', label: 'Unidades Empresariais', icon: <Layers className="w-4 h-4" /> },
         { key: 'services', label: 'Serviços', icon: <Shield className="w-4 h-4" /> },
+        { key: 'promotions', label: 'Publicidades & Eventos', icon: <Megaphone className="w-4 h-4" /> },
         { key: 'news', label: 'Notícias', icon: <Newspaper className="w-4 h-4" /> },
         { key: 'apps', label: 'Aplicações Android', icon: <Smartphone className="w-4 h-4" /> },
         { key: 'pages', label: 'Páginas & Legal', icon: <FileText className="w-4 h-4" /> },
@@ -292,6 +295,17 @@ export const AdminPanel: React.FC = () => {
                 <NewsView
                   token={token}
                   articles={adminData.news}
+                  mediaAssets={adminData.media_library}
+                  onMediaUploaded={handleMediaUploaded}
+                  onRefresh={handleRefreshAll}
+                />
+              )}
+              {activeTab === 'promotions' && (
+                <PromotionsView
+                  token={token}
+                  promotions={adminData.promotions || []}
+                  newsArticles={adminData.news}
+                  units={adminData.business_units}
                   mediaAssets={adminData.media_library}
                   onMediaUploaded={handleMediaUploaded}
                   onRefresh={handleRefreshAll}
